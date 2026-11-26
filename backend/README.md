@@ -21,7 +21,6 @@ Starter backend structure for the 4-member student project, aligned with [Commun
    npm run prisma:generate
    npm run prisma:migrate
    ```
-   > Note: Review `prisma/migrations/20261126000000_init_constraints/migration.sql` so database-level constraints (SRS NFR-11) are applied after your initial table migration.
 
 4. **Seed the initial administrator and starter skills:**
    ```bash
