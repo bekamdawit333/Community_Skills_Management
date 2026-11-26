@@ -1,0 +1,296 @@
+// Community Skills Management System
+// Data model for the Software Requirements Specification, version 1.0.
+//
+// Rules that Prisma cannot express (partial unique indexes, CHECK constraints,
+// the append-only audit trail) are in community-skills.constraints.sql.
+// Add that file as a custom migration straight after the first migration.
+
+generator client {
+  provider = "prisma-client-js"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ---------------------------------------------------------------- enums
+
+enum SystemRole {
+  MEMBER
+  ADMIN
+}
+
+/// Ordered from lowest to highest (rule BR-01).
+enum ProficiencyLevel {
+  BEGINNER
+  INTERMEDIATE
+  ADVANCED
+}
+
+/// Allowed changes are set out in rule BR-05.
+enum ProjectStatus {
+  PLANNED
+  ACTIVE
+  PAUSED
+  COMPLETED
+}
+
+enum ProjectRole {
+  LEAD
+  MEMBER
+}
+
+enum JoinRequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  WITHDRAWN
+}
+
+/// The actions listed in requirement FR-AU-01, plus the locked-account entry (FR-AU-06).
+enum AuditAction {
+  MEMBER_ROLE_CHANGED
+  MEMBER_DEACTIVATED
+  MEMBER_REACTIVATED
+  MEMBER_DELETED
+  ACCOUNT_LOCKED
+  SKILL_CREATED
+  SKILL_RENAMED
+  SKILL_DEACTIVATED
+  SKILL_REACTIVATED
+  SKILL_DELETED
+  PROJECT_CREATED
+  PROJECT_STATUS_CHANGED
+  PROJECT_DELETED
+  TEAM_MEMBER_ADDED
+  TEAM_MEMBER_REMOVED
+  TEAM_MEMBER_LEFT
+  LEADERSHIP_HANDED_OVER
+  JOIN_REQUEST_APPROVED
+  JOIN_REQUEST_REJECTED
+}
+
+// ---------------------------------------------------------------- accounts
+
+/// FR-AC. Email is stored trimmed and in lower case (BR-14), so a plain unique
+/// index treats emails that differ only in capital letters as the same.
+model Member {
+  id               Int        @id @default(autoincrement())
+  fullName         String     @map("full_name")
+  email            String     @unique
+  passwordHash     String     @map("password_hash")
+  systemRole       SystemRole @default(MEMBER) @map("system_role")
+  biography        String?
+  department       String?
+  yearOfStudy      Int?       @map("year_of_study")
+  isActive         Boolean    @default(true) @map("is_active")
+  failedLoginCount Int        @default(0) @map("failed_login_count")
+  lockedUntil      DateTime?  @map("locked_until")
+  createdAt        DateTime   @default(now()) @map("created_at")
+  updatedAt        DateTime   @updatedAt @map("updated_at")
+
+  sessions          Session[]
+  skills            MemberSkill[]
+  endorsementsGiven Endorsement[]    @relation("EndorsementGiver")
+  teamMemberships   TeamMembership[]
+  joinRequests      JoinRequest[]    @relation("JoinRequester")
+  decidedRequests   JoinRequest[]    @relation("JoinDecider")
+  createdProjects   Project[]        @relation("ProjectCreator")
+
+  @@index([isActive])
+  @@map("members")
+}
+
+/// Sessions start on sign-in and end on sign-out (FR-AC-03 to FR-AC-05).
+/// Only a hash of the session token is stored.
+model Session {
+  id             Int       @id @default(autoincrement())
+  memberId       Int       @map("member_id")
+  tokenHash      String    @unique @map("token_hash")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  lastSeenAt     DateTime  @default(now()) @map("last_seen_at")
+  expiresAt      DateTime  @map("expires_at")
+  renewableUntil DateTime  @map("renewable_until")
+  endedAt        DateTime? @map("ended_at")
+
+  member Member @relation(fields: [memberId], references: [id], onDelete: Cascade)
+
+  @@index([memberId])
+  @@index([expiresAt])
+  @@map("sessions")
+}
+
+// ---------------------------------------------------------------- skills
+
+/// FR-SK. nameKey is the name trimmed, with spaces collapsed, in lower case.
+/// It is unique, which gives rule BR-14 for skill names.
+model Skill {
+  id        Int      @id @default(autoincrement())
+  name      String
+  nameKey   String   @unique @map("name_key")
+  category  String
+  isActive  Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  memberSkills   MemberSkill[]
+  requiredSkills RequiredSkill[]
+
+  @@index([category])
+  @@map("skills")
+}
+
+/// FR-MP-02. A skill in use cannot be deleted (rule BR-13), so the skill
+/// relation restricts deletion.
+model MemberSkill {
+  memberId Int              @map("member_id")
+  skillId  Int              @map("skill_id")
+  level    ProficiencyLevel
+  addedAt  DateTime         @default(now()) @map("added_at")
+
+  member       Member        @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  skill        Skill         @relation(fields: [skillId], references: [id], onDelete: Restrict)
+  endorsements Endorsement[]
+
+  @@id([memberId, skillId])
+  @@index([skillId, level])
+  @@map("member_skills")
+}
+
+/// FR-EN. The endorsement points at the receiver's own skill row, so it can only
+/// exist while the skill is on that profile, and it is removed with the skill
+/// (FR-EN-06). One endorsement for each giver, receiver and skill (FR-EN-03).
+/// A member cannot endorse themselves: see the constraints file.
+model Endorsement {
+  id         Int      @id @default(autoincrement())
+  endorserId Int      @map("endorser_id")
+  receiverId Int      @map("receiver_id")
+  skillId    Int      @map("skill_id")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  endorser    Member      @relation("EndorsementGiver", fields: [endorserId], references: [id], onDelete: Cascade)
+  memberSkill MemberSkill @relation(fields: [receiverId, skillId], references: [memberId, skillId], onDelete: Cascade)
+
+  @@unique([endorserId, receiverId, skillId])
+  @@index([receiverId, skillId])
+  @@map("endorsements")
+}
+
+// ---------------------------------------------------------------- projects
+
+/// FR-PR. The creator is kept for the record. If the creator's account is deleted
+/// (BR-16), createdById becomes empty and the name and email taken at creation stay.
+model Project {
+  id             Int           @id @default(autoincrement())
+  title          String
+  description    String
+  status         ProjectStatus @default(PLANNED)
+  maxTeamSize    Int           @map("max_team_size")
+  startDate      DateTime?     @map("start_date") @db.Date
+  targetEndDate  DateTime?     @map("target_end_date") @db.Date
+  createdById    Int?          @map("created_by_id")
+  createdByName  String        @map("created_by_name")
+  createdByEmail String        @map("created_by_email")
+  createdAt      DateTime      @default(now()) @map("created_at")
+  updatedAt      DateTime      @updatedAt @map("updated_at")
+
+  createdBy      Member?          @relation("ProjectCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  requiredSkills RequiredSkill[]
+  team           TeamMembership[]
+  joinRequests   JoinRequest[]
+
+  @@index([status, createdAt])
+  @@index([title])
+  @@map("projects")
+}
+
+/// FR-PR-01, FR-PR-04.
+model RequiredSkill {
+  projectId Int              @map("project_id")
+  skillId   Int              @map("skill_id")
+  minLevel  ProficiencyLevel @map("min_level")
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  skill   Skill   @relation(fields: [skillId], references: [id], onDelete: Restrict)
+
+  @@id([projectId, skillId])
+  @@index([skillId])
+  @@map("required_skills")
+}
+
+/// FR-PR. A row stays after the member leaves or is removed, with leftAt and
+/// leaveReason filled in. The current team is the rows where leftAt is empty.
+/// Rule BR-04 (one place for each member, exactly one lead) is enforced by the
+/// partial unique indexes in the constraints file.
+model TeamMembership {
+  id          Int         @id @default(autoincrement())
+  projectId   Int         @map("project_id")
+  memberId    Int         @map("member_id")
+  projectRole ProjectRole @default(MEMBER) @map("project_role")
+  roleTitle   String?     @map("role_title") @db.VarChar(40)
+  joinedAt    DateTime    @default(now()) @map("joined_at")
+  leftAt      DateTime?   @map("left_at")
+  leaveReason String?     @map("leave_reason")
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  member  Member  @relation(fields: [memberId], references: [id], onDelete: Cascade)
+
+  @@index([projectId, leftAt])
+  @@index([memberId, leftAt])
+  @@map("team_memberships")
+}
+
+// ---------------------------------------------------------------- join requests
+
+/// FR-JR. One pending request for each member and project is enforced in the
+/// constraints file. The decision maker keeps a name and email taken at decision
+/// time, so the record stays readable if that account is deleted (BR-16).
+model JoinRequest {
+  id             Int               @id @default(autoincrement())
+  projectId      Int               @map("project_id")
+  memberId       Int               @map("member_id")
+  message        String?
+  status         JoinRequestStatus @default(PENDING)
+  createdAt      DateTime          @default(now()) @map("created_at")
+  decidedAt      DateTime?         @map("decided_at")
+  decidedById    Int?              @map("decided_by_id")
+  decidedByName  String?           @map("decided_by_name")
+  decidedByEmail String?           @map("decided_by_email")
+  decisionNote   String?           @map("decision_note")
+
+  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  member    Member  @relation("JoinRequester", fields: [memberId], references: [id], onDelete: Cascade)
+  decidedBy Member? @relation("JoinDecider", fields: [decidedById], references: [id], onDelete: SetNull)
+
+  @@index([projectId, status])
+  @@index([memberId, projectId, status])
+  @@map("join_requests")
+}
+
+// ---------------------------------------------------------------- audit
+
+/// FR-AU. Entries are permanent (BR-15): the constraints file blocks UPDATE and
+/// DELETE. For that reason actorId and projectId are plain numbers with no foreign
+/// key, so deleting a member or project never changes an entry. The actor's name
+/// and email are copied in when the entry is written.
+model AuditEntry {
+  id          Int         @id @default(autoincrement())
+  actorId     Int?        @map("actor_id")
+  actorName   String      @map("actor_name")
+  actorEmail  String      @map("actor_email")
+  action      AuditAction
+  targetType  String      @map("target_type")
+  targetId    Int?        @map("target_id")
+  targetLabel String?     @map("target_label")
+  projectId   Int?        @map("project_id")
+  note        String?
+  createdAt   DateTime    @default(now()) @map("created_at")
+
+  @@index([createdAt])
+  @@index([action, createdAt])
+  @@index([actorId, createdAt])
+  @@index([targetType, targetId])
+  @@index([projectId, createdAt])
+  @@map("audit_entries")
+}

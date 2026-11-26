@@ -1,0 +1,81 @@
+openapi: 3.1.0
+info:
+  title: Community Skills Management System API
+  version: 1.0.0
+  description: >
+    API contract for the Community Skills Management System (SRS v1.0).
+    Every operation should be documented here with its purpose, inputs,
+    possible results, and an example before coding each module (NFR-08).
+
+servers:
+  - url: http://localhost:3000
+    description: Local development server
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: Opaque session token returned by /api/auth/login
+
+  schemas:
+    ErrorResponse:
+      type: object
+      required:
+        - error
+      properties:
+        error:
+          type: object
+          required:
+            - code
+            - message
+          properties:
+            code:
+              type: string
+              example: VALIDATION_ERROR
+            message:
+              type: string
+              example: Password must be at least 8 characters and include a letter and a number
+            field:
+              type: string
+              example: password
+
+tags:
+  - name: Health
+  - name: Auth
+    description: Member 1 — Registration, sign-in, sessions, account management
+  - name: Audit
+    description: Member 1 — Immutable audit trail
+  - name: Members
+    description: Member 2 — Member profiles and member skills
+  - name: Skills
+    description: Member 2 — Skill catalogue
+  - name: Endorsements
+    description: Member 2 — Skill endorsements
+  - name: Projects
+    description: Member 3 — Projects and required skills
+  - name: Teams
+    description: Member 3 — Team memberships, role titles, leadership handover
+  - name: JoinRequests
+    description: Member 4 — Project join requests
+  - name: Suggestions
+    description: Member 4 — Ranked team suggestions
+  - name: Reports
+    description: Member 4 — Project skill gap and community shortage reports
+
+paths:
+  /health:
+    get:
+      tags: [Health]
+      summary: Service health check
+      responses:
+        "200":
+          description: Service is running
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: ok
