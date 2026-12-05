@@ -17,10 +17,16 @@ function normalizeNameKey(name) {
 }
 
 async function seedMembers(passwordHash) {
+  const adminEmail = String(process.env.SEED_ADMIN_EMAIL || 'admin@community.local')
+    .trim()
+    .toLowerCase();
+  const adminName = String(process.env.SEED_ADMIN_NAME || 'System Administrator')
+    .trim()
+    .replace(/\s+/g, ' ');
   const memberInputs = [
     {
-      fullName: 'System Admin',
-      email: 'admin@community.local',
+      fullName: adminName,
+      email: adminEmail,
       systemRole: SystemRole.ADMIN,
       department: 'Computer Science',
       yearOfStudy: 4,
@@ -66,7 +72,11 @@ async function seedMembers(passwordHash) {
     members[data.email] = member;
   }
 
-  return members;
+  const admin = members[adminEmail];
+  if (!admin.isActive || admin.systemRole !== SystemRole.ADMIN) {
+    throw new Error('The configured seed administrator must be an active administrator');
+  }
+  return { members, admin };
 }
 
 async function seedSkills() {
@@ -253,15 +263,24 @@ async function seedInitialAudit(admin, project) {
 }
 
 async function main() {
-  const defaultPassword = process.env.SEED_DEFAULT_PASSWORD || 'Password123!';
+  const defaultPassword = process.env.SEED_ADMIN_PASSWORD;
+  if (
+    !defaultPassword ||
+    defaultPassword.length < 8 ||
+    Buffer.byteLength(defaultPassword, 'utf8') > 72 ||
+    !/[A-Za-z]/.test(defaultPassword) ||
+    !/[0-9]/.test(defaultPassword)
+  ) {
+    throw new Error('SEED_ADMIN_PASSWORD must be at least 8 characters and include a letter and a number');
+  }
   const passwordHash = await bcrypt.hash(defaultPassword, 10);
 
-  const members = await seedMembers(passwordHash);
+  const { members, admin } = await seedMembers(passwordHash);
   const skills = await seedSkills();
   await seedMemberSkills(members, skills);
   await seedEndorsements(members, skills);
   const project = await seedProjects(members, skills);
-  await seedInitialAudit(members['admin@community.local'], project);
+  await seedInitialAudit(admin, project);
 
   console.log('Database seeded successfully.');
 }

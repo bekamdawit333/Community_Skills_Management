@@ -19,7 +19,16 @@ export function validate(schema, target = 'body') {
       );
     }
 
-    req[target] = result.data;
+    if (target === 'query') {
+      Object.defineProperty(req, 'query', {
+        configurable: true,
+        enumerable: true,
+        writable: true,
+        value: result.data,
+      });
+    } else {
+      req[target] = result.data;
+    }
     return next();
   };
 }

@@ -79,3 +79,594 @@ paths:
                   status:
                     type: string
                     example: ok
+  /api/auth/register:
+    post:
+      tags: [Auth]
+      summary: Register a member
+      description: >-
+        Creates an active Member account. Names and email are normalized, email is stored in lower case, and passwords must contain at least eight characters, a letter and a number. Passwords are limited to 72 UTF-8 bytes. Example: `{ "fullName": "Ada Lovelace", "email": "ada@example.org", "password": "SecurePass123" }`.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            example:
+              fullName: Ada Lovelace
+              email: ada@example.org
+              password: SecurePass123
+      responses:
+        "201":
+          description: Account created; password and password hash are never returned
+        "400":
+          description: Invalid or incomplete input
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Email is already registered
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/auth/login:
+    post:
+      tags: [Auth]
+      summary: Sign in and create a session
+      description: >-
+        Checks credentials and returns an opaque bearer token. The session expires after inactivity; five consecutive failures lock the account for 15 minutes. Example: `{ "email": "ada@example.org", "password": "SecurePass123" }`.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            example:
+              email: ada@example.org
+              password: SecurePass123
+      responses:
+        "200":
+          description: Session created
+          content:
+            application/json:
+              example:
+                accessToken: opaque-token
+                tokenType: Bearer
+                expiresAt: "2026-12-05T12:00:00.000Z"
+                renewableUntil: "2026-12-12T11:00:00.000Z"
+                member:
+                  id: 1
+                  fullName: Ada Lovelace
+                  email: ada@example.org
+                  systemRole: MEMBER
+        "401":
+          description: Credentials are invalid
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "423":
+          description: Sign-in is temporarily locked
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/auth/renew:
+    post:
+      tags: [Auth]
+      summary: Renew an expiring session
+      description: >-
+        Replaces the bearer token for an active session within its seven-day renewal window. The previous token stops working. Example: `Authorization: Bearer <current-token>`.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: New session token and expiry returned
+        "401":
+          description: Session is invalid, ended, inactive, or outside its renewal window
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/auth/logout:
+    post:
+      tags: [Auth]
+      summary: End the current session
+      description: >-
+        Ends the bearer-token session so it can no longer authorize requests. Example: `Authorization: Bearer <current-token>`.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Session ended
+          content:
+            application/json:
+              example:
+                message: Signed out successfully
+        "401":
+          description: Session is invalid or expired
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/auth/me:
+    get:
+      tags: [Auth]
+      summary: View the signed-in member
+      description: >-
+        Returns the current member's safe profile fields, excluding password and sign-in security data. Example: `Authorization: Bearer <current-token>`.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Current member returned
+        "401":
+          description: Session is invalid or expired
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/auth/change-password:
+    post:
+      tags: [Auth]
+      summary: Change the current member's password
+      description: >-
+        Requires the current password and a new password meeting the registration rules. Other active sessions are ended. Example: `{ "currentPassword": "OldPass123", "newPassword": "NewSecure456" }`.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            example:
+              currentPassword: OldPass123
+              newPassword: NewSecure456
+      responses:
+        "200":
+          description: Password changed
+        "400":
+          description: Current password is incorrect or new password is invalid
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Session is invalid or expired
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/auth/members/{memberId}/role:
+    patch:
+      tags: [Auth]
+      summary: Change a member's system role
+      description: >-
+        Administrator-only operation. Refuses to demote the last active administrator. Example: `PATCH /api/auth/members/12/role` with `{ "systemRole": "ADMIN" }`.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: memberId
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            example:
+              systemRole: ADMIN
+      responses:
+        "200":
+          description: Role changed and audit entry recorded
+        "403":
+          description: Caller is not an administrator
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Role unchanged or last active administrator protected
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/auth/members/{memberId}/status:
+    patch:
+      tags: [Auth]
+      summary: Deactivate or reactivate a member
+      description: >-
+        Administrator-only operation. Deactivation ends all of the member's sessions. Members are deactivated, never deleted, and the last active administrator cannot be deactivated. Example: `PATCH /api/auth/members/12/status` with `{ "isActive": false }`.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: memberId
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            example:
+              isActive: false
+      responses:
+        "200":
+          description: Account status changed and audit entry recorded
+        "403":
+          description: Caller is not an administrator
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Status unchanged or last active administrator protected
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/audit:
+    get:
+      tags: [Audit]
+      summary: View and filter audit entries
+      description: >-
+        Administrators may filter the complete trail by actor, action, record, project and date range. Project leads see only entries for projects they currently lead. Results are newest first, with at most 50 per page. Example: `/api/audit?action=PROJECT_CREATED&from=2026-12-01T00:00:00Z&page=1&pageSize=20`.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: actorId
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+        - name: action
+          in: query
+          schema:
+            type: string
+            example: PROJECT_CREATED
+        - name: targetType
+          in: query
+          schema:
+            type: string
+            example: PROJECT
+        - name: targetId
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+        - name: projectId
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+        - name: from
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: to
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: pageSize
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 20
+      responses:
+        "200":
+          description: Filtered audit entries and page totals
+          content:
+            application/json:
+              example:
+                entries:
+                  - id: 4
+                    actorId: 1
+                    actorName: System Administrator
+                    actorEmail: admin@community.local
+                    action: PROJECT_CREATED
+                    targetType: PROJECT
+                    targetId: 3
+                    targetLabel: Community Skills Portal
+                    projectId: 3
+                    note: null
+                    createdAt: "2026-12-05T10:00:00.000Z"
+                page: 1
+                pageSize: 20
+                total: 1
+                totalPages: 1
+        "400":
+          description: Invalid filters or pagination
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Caller is neither an administrator nor a lead of the requested project
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/members:
+    get:
+      tags: [Members]
+      summary: List active members
+      description: Filter by skill and minimum proficiency, search names, and page or sort the member list.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: skillId
+          in: query
+          schema: { type: integer, minimum: 1 }
+        - name: minimumLevel
+          in: query
+          schema: { type: string, enum: [BEGINNER, INTERMEDIATE, ADVANCED] }
+        - name: search
+          in: query
+          schema: { type: string, maxLength: 100 }
+        - name: sort
+          in: query
+          schema: { type: string, enum: [name, joined], default: name }
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1, default: 1 }
+        - name: pageSize
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 50, default: 20 }
+      responses:
+        "200":
+          description: Paged member results
+        "401":
+          description: Session required
+  /api/members/{memberId}:
+    get:
+      tags: [Members]
+      summary: View a member profile
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: memberId
+          in: path
+          required: true
+          schema: { type: integer, minimum: 1 }
+      responses:
+        "200": { description: Member profile with skills and endorsement counts }
+        "404": { description: Member not found }
+    patch:
+      tags: [Members]
+      summary: Edit a member profile
+      description: A member may edit only their own profile; administrators may edit any profile.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: memberId
+          in: path
+          required: true
+          schema: { type: integer, minimum: 1 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            example:
+              fullName: Alice Johnson
+              biography: Full-stack developer
+              department: Software Engineering
+              yearOfStudy: 4
+      responses:
+        "200": { description: Updated profile }
+        "403": { description: Caller may not edit this profile }
+        "404": { description: Member not found }
+  /api/members/{memberId}/skills:
+    post:
+      tags: [Members]
+      summary: Add a skill to a member profile
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: memberId
+          in: path
+          required: true
+          schema: { type: integer, minimum: 1 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            example: { skillId: 1, level: ADVANCED }
+      responses:
+        "200": { description: Updated profile }
+        "409": { description: Skill is inactive or already present }
+  /api/members/{memberId}/skills/{skillId}:
+    patch:
+      tags: [Members]
+      summary: Change proficiency for a profile skill
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: memberId
+          in: path
+          required: true
+          schema: { type: integer, minimum: 1 }
+        - name: skillId
+          in: path
+          required: true
+          schema: { type: integer, minimum: 1 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            example: { level: INTERMEDIATE }
+      responses:
+        "200": { description: Updated profile }
+        "404": { description: Skill is not on this profile }
+    delete:
+      tags: [Members]
+      summary: Remove a skill from a member profile
+      description: Removing a skill also removes endorsements associated with that skill.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: memberId
+          in: path
+          required: true
+          schema: { type: integer, minimum: 1 }
+        - name: skillId
+          in: path
+          required: true
+          schema: { type: integer, minimum: 1 }
+      responses:
+        "200": { description: Updated profile }
+        "404": { description: Skill is not on this profile }
+  /api/skills:
+    get:
+      tags: [Skills]
+      summary: Search the skill catalogue
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: search
+          in: query
+          schema: { type: string }
+        - name: category
+          in: query
+          schema: { type: string }
+        - name: includeInactive
+          in: query
+          schema: { type: boolean, default: false }
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1, default: 1 }
+        - name: pageSize
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 50, default: 20 }
+      responses:
+        "200": { description: Paged skill catalogue }
+    post:
+      tags: [Skills]
+      summary: Create a skill
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            example: { name: Kubernetes, category: DevOps }
+      responses:
+        "201": { description: Skill created }
+        "409": { description: Duplicate skill name }
+  /api/skills/{skillId}:
+    get:
+      tags: [Skills]
+      summary: Get a skill
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: skillId
+          in: path
+          required: true
+          schema: { type: integer, minimum: 1 }
+      responses:
+        "200": { description: Skill found }
+        "404": { description: Skill not found }
+    patch:
+      tags: [Skills]
+      summary: Rename a skill
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: skillId
+          in: path
+          required: true
+          schema: { type: integer, minimum: 1 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            example: { name: Kubernetes Administration }
+      responses:
+        "200": { description: Skill renamed }
+        "409": { description: Duplicate skill name }
+    delete:
+      tags: [Skills]
+      summary: Delete an unused skill
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: skillId
+          in: path
+          required: true
+          schema: { type: integer, minimum: 1 }
+      responses:
+        "200": { description: Skill deleted }
+        "409": { description: Skill is in use }
+  /api/skills/{skillId}/deactivate:
+    post:
+      tags: [Skills]
+      summary: Deactivate a skill
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: skillId
+          in: path
+          required: true
+          schema: { type: integer, minimum: 1 }
+      responses:
+        "200": { description: Skill deactivated }
+  /api/skills/{skillId}/reactivate:
+    post:
+      tags: [Skills]
+      summary: Reactivate a skill
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: skillId
+          in: path
+          required: true
+          schema: { type: integer, minimum: 1 }
+      responses:
+        "200": { description: Skill reactivated }
+  /api/endorsements:
+    post:
+      tags: [Endorsements]
+      summary: Endorse another member's skill
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            example: { receiverId: 2, skillId: 1 }
+      responses:
+        "201": { description: Endorsement created }
+        "400": { description: A member cannot endorse themselves }
+        "404": { description: Receiver or skill row not found }
+        "409": { description: Endorsement already exists }
+  /api/endorsements/{memberId}/skills/{skillId}:
+    get:
+      tags: [Endorsements]
+      summary: List endorsements for a member skill
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: memberId
+          in: path
+          required: true
+          schema: { type: integer, minimum: 1 }
+        - name: skillId
+          in: path
+          required: true
+          schema: { type: integer, minimum: 1 }
+      responses:
+        "200": { description: Endorsements and total count }
+    delete:
+      tags: [Endorsements]
+      summary: Withdraw the signed-in member's endorsement
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: memberId
+          in: path
+          required: true
+          schema: { type: integer, minimum: 1 }
+        - name: skillId
+          in: path
+          required: true
+          schema: { type: integer, minimum: 1 }
+      responses:
+        "200": { description: Endorsement withdrawn }
+        "404": { description: Endorsement not found }
