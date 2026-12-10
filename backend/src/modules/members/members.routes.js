@@ -11,14 +11,28 @@ const skillParams = z.object({ memberId: positiveId, skillId: positiveId }).stri
 const levelSchema = z.enum(['BEGINNER', 'INTERMEDIATE', 'ADVANCED']);
 
 router.use(authenticate);
-router.get('/', validate(z.object({
+const memberListQuerySchema = z.object({
   skillId: z.coerce.number().int().positive().optional(),
   minimumLevel: levelSchema.optional(),
   search: z.string().trim().min(1).max(100).optional(),
   sort: z.enum(['name', 'joined']).default('name'),
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(50).default(20),
-}).strict(), 'query'), membersController.listMembers);
+}).strict().superRefine((query, ctx) => {
+  if (query.minimumLevel && !query.skillId) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['skillId'],
+      message: 'A skillId is required when filtering by minimum proficiency level',
+    });
+  }
+});
+
+router.get(
+  '/',
+  validate(memberListQuerySchema, 'query'),
+  membersController.listMembers,
+);
 router.get('/:memberId', validate(memberParams, 'params'), membersController.getMember);
 router.patch('/:memberId',
   validate(memberParams, 'params'),

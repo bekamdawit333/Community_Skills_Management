@@ -4,7 +4,16 @@ import { prisma } from '../../lib/prisma.js';
 export function normalizeName(value) {
   return value.trim().replace(/\s+/g, ' ');
 }
+export function levelsAtOrAbove(minimumLevel = 'BEGINNER') {
+  const levels = ['BEGINNER', 'INTERMEDIATE', 'ADVANCED'];
+  const index = levels.indexOf(minimumLevel);
 
+  if (index === -1) {
+    return [];
+  }
+
+  return levels.slice(index);
+}
 export async function getMemberProfile(memberId) {
   const member = await prisma.member.findUnique({
     where: { id: memberId },
@@ -58,16 +67,16 @@ export async function listMembers({ skillId, minimumLevel, search, sort, page, p
     isActive: true,
     ...(search ? { fullName: { contains: search, mode: 'insensitive' } } : {}),
   };
-  if (skillId) {
-    const levels = ['BEGINNER', 'INTERMEDIATE', 'ADVANCED'];
-    const minimumIndex = minimumLevel ? levels.indexOf(minimumLevel) : 0;
-    where.skills = {
-      some: {
-        skillId,
-        level: { in: levels.slice(minimumIndex) },
+ if (skillId) {
+  where.skills = {
+    some: {
+      skillId,
+      level: {
+        in: levelsAtOrAbove(minimumLevel),
       },
-    };
-  }
+    },
+  };
+}
   const orderBy = sort === 'joined'
     ? [{ createdAt: 'desc' }, { id: 'desc' }]
     : [{ fullName: 'asc' }, { id: 'asc' }];
