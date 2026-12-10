@@ -48,7 +48,6 @@ enum AuditAction {
   MEMBER_ROLE_CHANGED
   MEMBER_DEACTIVATED
   MEMBER_REACTIVATED
-  MEMBER_DELETED
   ACCOUNT_LOCKED
   SKILL_CREATED
   SKILL_RENAMED
@@ -173,8 +172,7 @@ model Endorsement {
 
 // ---------------------------------------------------------------- projects
 
-/// FR-PR. The creator is kept for the record. If the creator's account is deleted
-/// (BR-16), createdById becomes empty and the name and email taken at creation stay.
+/// FR-PR. The creator is kept for the record; accounts are deactivated rather than deleted.
 model Project {
   id             Int           @id @default(autoincrement())
   title          String
@@ -238,8 +236,8 @@ model TeamMembership {
 // ---------------------------------------------------------------- join requests
 
 /// FR-JR. One pending request for each member and project is enforced in the
-/// constraints file. The decision maker keeps a name and email taken at decision
-/// time, so the record stays readable if that account is deleted (BR-16).
+/// constraints file. The decision maker's name and email are copied in when the
+/// request is decided.
 model JoinRequest {
   id             Int               @id @default(autoincrement())
   projectId      Int               @map("project_id")
