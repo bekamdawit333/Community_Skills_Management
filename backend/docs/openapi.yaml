@@ -433,6 +433,7 @@ paths:
     get:
       tags: [Members]
       summary: View a member profile
+      description: Retrieve a member's profile information, including their listed skills, proficiency levels, and endorsement counts.
       security: [{ bearerAuth: [] }]
       parameters:
         - name: memberId
@@ -469,6 +470,7 @@ paths:
     post:
       tags: [Members]
       summary: Add a skill to a member profile
+      description: Add an active skill to a member's profile with a selected proficiency level. A skill cannot be added twice to the same profile.
       security: [{ bearerAuth: [] }]
       parameters:
         - name: memberId
@@ -487,6 +489,7 @@ paths:
     patch:
       tags: [Members]
       summary: Change proficiency for a profile skill
+      description: Update the proficiency level of a skill already listed on a member's profile. Supported levels are BEGINNER, INTERMEDIATE, and ADVANCED.
       security: [{ bearerAuth: [] }]
       parameters:
         - name: memberId
@@ -548,6 +551,7 @@ paths:
     post:
       tags: [Skills]
       summary: Create a skill
+      description: Create a new skill in the catalogue. Skill names are normalized and must be unique regardless of capitalization or extra spaces.
       security: [{ bearerAuth: [] }]
       requestBody:
         required: true
@@ -561,6 +565,7 @@ paths:
     get:
       tags: [Skills]
       summary: Get a skill
+      description: Retrieve the details of a skill by its unique ID, including its name, category, and active status.
       security: [{ bearerAuth: [] }]
       parameters:
         - name: skillId
@@ -573,6 +578,7 @@ paths:
     patch:
       tags: [Skills]
       summary: Rename a skill
+      description: Change the name of an existing skill. The new name must not duplicate another skill, regardless of capitalization or extra spaces.
       security: [{ bearerAuth: [] }]
       parameters:
         - name: skillId
@@ -590,6 +596,7 @@ paths:
     delete:
       tags: [Skills]
       summary: Delete an unused skill
+      description: Permanently delete a skill that is not assigned to any member or required by any project. Skills in use cannot be deleted.
       security: [{ bearerAuth: [] }]
       parameters:
         - name: skillId
@@ -603,6 +610,7 @@ paths:
     post:
       tags: [Skills]
       summary: Deactivate a skill
+      description: Change the name of an existing skill. The new name must not duplicate another skill, regardless of capitalization or extra spaces.
       security: [{ bearerAuth: [] }]
       parameters:
         - name: skillId
@@ -615,6 +623,7 @@ paths:
     post:
       tags: [Skills]
       summary: Reactivate a skill
+      description: Reactivate a previously deactivated skill so members can add it to their profiles again.
       security: [{ bearerAuth: [] }]
       parameters:
         - name: skillId
@@ -626,7 +635,8 @@ paths:
   /api/endorsements:
     post:
       tags: [Endorsements]
-      summary: Endorse another member's skill
+      summary: Endorse another member's 
+      description: Endorse another member's skill. Members cannot endorse themselves or submit duplicate endorsements for the same member and skill.
       security: [{ bearerAuth: [] }]
       requestBody:
         required: true
@@ -642,6 +652,7 @@ paths:
     get:
       tags: [Endorsements]
       summary: List endorsements for a member skill
+      summary: Withdraw the signed-in member's endorsement
       security: [{ bearerAuth: [] }]
       parameters:
         - name: memberId
@@ -657,6 +668,7 @@ paths:
     delete:
       tags: [Endorsements]
       summary: Withdraw the signed-in member's endorsement
+      description: Withdraw the signed-in member's endorsement for a specific skill.
       security: [{ bearerAuth: [] }]
       parameters:
         - name: memberId
