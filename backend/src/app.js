@@ -5,6 +5,8 @@ import auditRoutes from './modules/audit/audit.routes.js';
 import membersRoutes from './modules/members/members.routes.js';
 import skillsRoutes from './modules/skills/skills.routes.js';
 import endorsementsRoutes from './modules/endorsements/endorsements.routes.js';
+import projectsRoutes from './modules/projects/projects.routes.js';
+import teamsRoutes from './modules/teams/teams.routes.js';
 
 const app = express();
 
@@ -19,8 +21,8 @@ app.use('/api/audit', auditRoutes);
 app.use('/api/members', membersRoutes);
 app.use('/api/skills', skillsRoutes);
 app.use('/api/endorsements', endorsementsRoutes);
-// app.use('/api/projects', projectsRoutes);
-// app.use('/api/teams', teamsRoutes);
+app.use('/api/projects', projectsRoutes);
+app.use('/api/teams', teamsRoutes);
 // app.use('/api/join-requests', joinRequestsRoutes);
 // app.use('/api/suggestions', suggestionsRoutes);
 // app.use('/api/reports', reportsRoutes);
